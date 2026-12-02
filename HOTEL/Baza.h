@@ -67,6 +67,7 @@ public:
 	vector<Rezervacija>UzmiSveRezervacijeUToku(string status);
 	vector<Rezervacija>UzmiSveRezervacijeZavrsena(string status);
 	vector<Rezervacija>UzmiSveRezervacijeOtkazana(string status);
+	vector<Rezervacija>UzmiMojeRezervacije(int GostID);
 	int BrojRezervacija();
 	void KreirajRacun(int RezervacijID, string Datum, string NacinPlacanja);
 	void AzurirajStatusRacuna(int RezervacijaID,string NoviStatus);
@@ -77,6 +78,7 @@ public:
 	vector<Racun>UzmiSveRacune();
 	vector<Racun>UzmiSveNeplaceneRacune(string status);
 	vector<Racun>UzmiSvePlaceneRacune(string status);
+	vector<Racun>UzmiMojeRacune(int GostID);
 	int BrojRacuna();
 	void PrikaziSveRacunePremaStatusu(string Status);
 	void DodajKorisnika(string UserName, string PassWordHash);
@@ -84,4 +86,8 @@ public:
 	bool PostaviUlogu(string UserName, string Uloga);
 	string UzmiUlogu(string UserName);
 	int BrojAdmina(string admin);
+	int GostPostoji(string jmbg);
+	bool GostImaRacun(int GostID);
+	bool PoveziGostaSaRacunom(string jmbg, string username);
+	int UzmiGostID(string username);
 };

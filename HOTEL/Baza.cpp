@@ -64,7 +64,8 @@ void Baza::KreirajTabelu() {
 		"ID INTEGER PRIMARY KEY AUTOINCREMENT,"
 		"UserName TEXT NOT NULL UNIQUE,"
 		"PassWordHash TEXT NOT NULL,"
-		"Uloga TEXT NOT NULL DEFAULT 'korisnik');";
+		"Uloga TEXT NOT NULL DEFAULT 'korisnik',"
+		"GostID INTEGER UNIQUE REFERENCES Gosti(ID));";
 	IzvrsiUpit(sqlKorisnici, "GRESKA PRI KREIRANJU TABELE KORISNICI");
 }
 void Baza::KreirajIndex() {
@@ -1067,6 +1068,34 @@ vector<Rezervacija>Baza::UzmiSveRezervacijeOtkazana(string status) {
 	}
 	return rezultat;
 }
+vector<Rezervacija>Baza::UzmiMojeRezervacije(int GostID) {
+	vector<Rezervacija>rezultat;
+	sqlite3_stmt* rawStmt;
+	string sql =
+		"SELECT Rezervacije.ID, Gosti.ImePrezime, Sobe.BrojSobe, Rezervacije.Pocetak, Rezervacije.Kraj, Rezervacije.StatusRezervacije "
+		"FROM Rezervacije "
+		"JOIN Gosti ON Rezervacije.GostID=Gosti.ID "
+		"JOIN Sobe ON Rezervacije.SobaID=Sobe.ID "
+		"WHERE Rezervacije.GostID=?;";
+	int rc = sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr);
+	if (rc != SQLITE_OK) {
+		cout << "GRESKA PRI PRIPREMI UZIMANJA REZERVACIJA:" << sqlite3_errmsg(db) << endl;
+		return rezultat;
+	}
+	StmtPtr stmt(rawStmt);
+	sqlite3_bind_int(stmt.get(), 1, GostID);
+	while (sqlite3_step(stmt.get()) == SQLITE_ROW) {
+		Rezervacija r;
+		r.ID = sqlite3_column_int(stmt.get(), 0);
+		r.Gost = (const char*)sqlite3_column_text(stmt.get(), 1);
+		r.BrojSobe = sqlite3_column_int(stmt.get(), 2);
+		r.datumPocetka = (const char*)sqlite3_column_text(stmt.get(), 3);
+		r.datumKraja = (const char*)sqlite3_column_text(stmt.get(), 4);
+		r.status = (const char*)sqlite3_column_text(stmt.get(), 5);
+		rezultat.push_back(r);
+	}
+	return rezultat;
+}
 vector<Racun>Baza::UzmiSveRacune() {
 	vector<Racun>rezultat;
 	sqlite3_stmt* rawStmt;
@@ -1142,6 +1171,36 @@ vector<Racun>Baza::UzmiSvePlaceneRacune(string status) {
 	}
 	StmtPtr stmt(rawStmt);
 	sqlite3_bind_text(stmt.get(), 1, status.c_str(), -1, SQLITE_TRANSIENT);
+	while (sqlite3_step(stmt.get()) == SQLITE_ROW) {
+		Racun r;
+		r.ID = sqlite3_column_int(stmt.get(), 0);
+		r.Gost = (const char*)sqlite3_column_text(stmt.get(), 1);
+		r.RezervacijaID = sqlite3_column_int(stmt.get(), 2);
+		r.DatumIzdavanjaRacuna = (const char*)sqlite3_column_text(stmt.get(), 3);
+		r.UkupanIznosRacuna = sqlite3_column_double(stmt.get(), 4);
+		r.NacinPlacanja = (const char*)sqlite3_column_text(stmt.get(), 5);
+		r.Status = (const char*)sqlite3_column_text(stmt.get(), 6);
+		rezultat.push_back(r);
+	}
+	return rezultat;
+}
+vector<Racun>Baza::UzmiMojeRacune(int GostID) {
+	vector<Racun>rezultat;
+	sqlite3_stmt* rawStmt;
+	string sql =
+		"SELECT Racuni.ID, Gosti.ImePrezime, Rezervacije.ID, Racuni.DatumIzdavanjaRacuna, Racuni.UkupanIznosRacuna, Racuni.NacinPlacanja, Racuni.StatusRacuna "
+		"FROM Racuni "
+		"JOIN Rezervacije ON Racuni.RezervacijaID=Rezervacije.ID "
+		"JOIN Gosti ON Rezervacije.GostID=Gosti.ID "
+		"JOIN Sobe ON Rezervacije.SobaID=Sobe.ID "
+		"WHERE Rezervacije.GostID=?;";
+	int rc = sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr);
+	if (rc != SQLITE_OK) {
+		cout << "GRESKA PRI PRIPREMI UZIMANJA RACUNA:" << sqlite3_errmsg(db) << endl;
+		return rezultat;
+	}
+	StmtPtr stmt(rawStmt);
+	sqlite3_bind_int(stmt.get(), 1, GostID);
 	while (sqlite3_step(stmt.get()) == SQLITE_ROW) {
 		Racun r;
 		r.ID = sqlite3_column_int(stmt.get(), 0);
@@ -1236,4 +1295,93 @@ int Baza::BrojAdmina(string admin) {
 		Broj = sqlite3_column_int(stmt.get(), 0);
 	}
 	return Broj;
+}
+int Baza::GostPostoji(string jmbg) {
+	sqlite3_stmt* rawStmt;
+	int GostID = -1;
+	string sql =
+		"SELECT ID FROM Gosti WHERE JMBG=?;";
+	if (sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr) != SQLITE_OK) {
+		cout << "GRESKA PRI PRIPREMI PROVJERE DA LI GOST POSTOJI:" << sqlite3_errmsg(db) << endl;
+		return -1;
+	}
+	StmtPtr stmt(rawStmt);
+	sqlite3_bind_text(stmt.get(), 1, jmbg.c_str(), -1, SQLITE_TRANSIENT);
+	if (sqlite3_step(stmt.get()) == SQLITE_ROW) {
+		GostID = sqlite3_column_int(stmt.get(), 0);
+	}
+	return GostID;
+}
+bool Baza::GostImaRacun(int GostID) {
+	sqlite3_stmt* rawStmt;
+	int count = 0;
+	string sql =
+		"SELECT COUNT (*) FROM Korisnici WHERE GostID=?;";
+	if (sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr) != SQLITE_OK) {
+		cout << "GRESKA PRI PRIPREMI PROVJERE DA LI GOST IMA RACUN:" << sqlite3_errmsg(db) << endl;
+		return false;
+	}
+	StmtPtr stmt(rawStmt);
+	sqlite3_bind_int(stmt.get(), 1, GostID);
+	if (sqlite3_step(stmt.get()) == SQLITE_ROW) {
+		count = sqlite3_column_int(stmt.get(), 0);
+	}
+	if (count > 0) {
+		return true;
+	}
+	return false;
+}
+bool Baza::PoveziGostaSaRacunom(string jmbg, string username) {
+	sqlite3_stmt* rawStmt;
+	int GostID = -1;
+	string sql =
+		"SELECT ID FROM Gosti WHERE JMBG=?;";
+	if (sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr) != SQLITE_OK) {
+		cout << "GRESKA PRI PRIPREMI UZIMANJA GostID-a:" << sqlite3_errmsg(db) << endl;
+		return false;
+	}
+	StmtPtr stmt(rawStmt);
+	sqlite3_bind_text(stmt.get(), 1, jmbg.c_str(), -1, SQLITE_TRANSIENT);
+	if (sqlite3_step(stmt.get()) == SQLITE_ROW) {
+		GostID = sqlite3_column_int(stmt.get(), 0);
+	}
+	if (GostID == -1) {
+		return false;
+	}
+	sqlite3_stmt* rawStmt1;
+	string sql1 =
+		"UPDATE Korisnici SET GostID=? WHERE UserName=?;";
+	if (sqlite3_prepare_v2(db, sql1.c_str(), -1, &rawStmt1, nullptr) != SQLITE_OK) {
+		cout << "GRESKA PRI PRIPREMI POVEZIVANJA RACUNA I GOSTA:" << sqlite3_errmsg(db) << endl;
+		return false;
+	}
+	StmtPtr stmt1(rawStmt1);
+	sqlite3_bind_int(stmt1.get(), 1, GostID);
+	sqlite3_bind_text(stmt1.get(), 2, username.c_str(), -1, SQLITE_TRANSIENT);
+	if (sqlite3_step(stmt1.get()) != SQLITE_DONE) {
+		cout << "GRESKA PRI POVEZIVANJU RACUNA I GOSTA:" << sqlite3_errmsg(db) << endl;
+		return false;
+	}
+	if (sqlite3_changes(db) == 0) {
+		return false;
+	}
+	return true;
+}
+int Baza::UzmiGostID(string username) {
+	sqlite3_stmt* rawStmt;
+	int GostID = -1;
+	string sql =
+		"SELECT GostID FROM Korisnici WHERE UserName=?;";
+	if (sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr) != SQLITE_OK) {
+		cout << "GRESKA PRI PRIPREMI UZIMANJA GostID-a:" << sqlite3_errmsg(db) << endl;
+		return -1;
+	}
+	StmtPtr stmt(rawStmt);
+	sqlite3_bind_text(stmt.get(), 1, username.c_str(), -1, SQLITE_TRANSIENT);
+	if (sqlite3_step(stmt.get()) == SQLITE_ROW) {
+		if (sqlite3_column_type(stmt.get(),0) != SQLITE_NULL) {
+			GostID = sqlite3_column_int(stmt.get(), 0);
+		}
+	}
+	return GostID;
 }
