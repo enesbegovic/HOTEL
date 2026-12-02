@@ -16,6 +16,19 @@ struct Pokusaji {
 	int brojPokusaja = 0;
 	std::chrono::steady_clock::time_point BlokadaDo{};
 };
+string PozivalacIzTokena(const httplib::Request& req, map<string, Sesije>& sesije, mutex& sesijeMutex) {
+	string auth = req.get_header_value("Authorization");
+	string Prefiks = "Bearer ";
+	if (auth.rfind(Prefiks, 0) != 0) {
+		return "";
+	}
+	string token = auth.substr(Prefiks.size());
+	auto it = sesije.find(token);
+	if (it == sesije.end()) {
+		return "";
+	}
+	return it->second.UserName;
+}
 int main() {
 	if (sodium_init() < 0) {
 		std::cout << "Libsodium nije inicijaliziran" << std::endl;
@@ -130,6 +143,40 @@ int main() {
 		}
 		res.status = 200;
 		res.set_content("{\"Poruka\":\"Uloga uspijesno postavljena\"}", "application/json");
+		});
+	server.Put("/korisnici/:username/gost", [&baza, &ulogaMutex](const httplib::Request& req, httplib::Response& res) {
+		json tijelo = json::parse(req.body, nullptr, false);
+		if (tijelo.is_discarded() || !tijelo.is_object() || !tijelo.contains("jmbg") || !tijelo["jmbg"].is_string()) {
+			res.status = 400;
+			res.set_content("{\"Greska\":\"Neispravno tijelo\"}", "application/json");
+			return;
+		}
+		string JMBG = tijelo["jmbg"];
+		string Meta = req.path_params.at("username");
+		std::lock_guard<mutex>lock(ulogaMutex);
+		int GostID = baza.GostPostoji(JMBG);
+		if (GostID == -1) {
+			res.status = 404;
+			res.set_content("{\"Greska\":\"Gost ne postoji\"}", "application/json");
+			return;
+		}
+		if (baza.UzmiUlogu(Meta).empty()) {
+			res.status = 404;
+			res.set_content("{\"Greska\":\"Korisnik ne postoji\"}", "application/json");
+			return;
+		}
+		if (baza.GostImaRacun(GostID)) {
+			res.status = 409;
+			res.set_content("{\"Greska\":\"Gost vec ima racun\"}", "application/json");
+			return;
+		}
+		if (!baza.PoveziGostaSaRacunom(JMBG, Meta)) {
+			res.status = 500;
+			res.set_content("{\"Greska\":\"Povezivanje gosta sa racunom nije uspijelo\"}", "application/json");
+			return;
+		}
+		res.status = 200;
+		res.set_content("{\"Poruka\":\"Uspijesno povezani gost i racun\"}", "application/json");
 		});
 	server.Get("/", [](const httplib::Request& req, httplib::Response& res) {
 		res.set_content("Server radi!!!", "text/plain");
@@ -413,6 +460,28 @@ int main() {
 		}
 		res.set_content(rezultat.dump(4), "application/json");
 		});
+	server.Get("/moje-rezervacije", [&baza, &sesije, &sesijeMutex](const httplib::Request& req, httplib::Response& res) {
+		auto username = PozivalacIzTokena(req, sesije, sesijeMutex);
+		int GostID = baza.UzmiGostID(username);
+		if (GostID == -1) {
+			res.status = 403;
+			res.set_content("{\"Greska\":\"Racun nije povezan sa gostom\"}", "application/json");
+			return;
+		}
+		std::vector<Rezervacija>rezervacije = baza.UzmiMojeRezervacije(GostID);
+		json rezultat = json::array();
+		for (const auto& r : rezervacije) {
+			json jr;
+			jr["ID"] = r.ID;
+			jr["Ime i Prezime Gosta"] = r.Gost;
+			jr["Broj Sobe"] = r.BrojSobe;
+			jr["Datum Pocetka Rezervacije"] = r.datumPocetka;
+			jr["Datum Kraja Rezervacije"] = r.datumKraja;
+			jr["Status Rezervacije"] = r.status;
+			rezultat.push_back(jr);
+		}
+		res.set_content(rezultat.dump(4), "application/json");
+		});
 	server.Post("/novigost/novarezervacija", [&baza](const httplib::Request& req, httplib::Response& res) {
 		try {
 			json tijelo = json::parse(req.body);
@@ -529,6 +598,29 @@ int main() {
 		});
 	server.Get("/racuni/placeni", [&baza](const httplib::Request& req, httplib::Response& res) {
 		std::vector<Racun>racuni = baza.UzmiSvePlaceneRacune("placen");
+		json rezultat = json::array();
+		for (const auto& r : racuni) {
+			json jr;
+			jr["ID"] = r.ID;
+			jr["Ime i Prezime Gosta"] = r.Gost;
+			jr["Rezervacija ID"] = r.RezervacijaID;
+			jr["Datum Izdavanja Racuna"] = r.DatumIzdavanjaRacuna;
+			jr["Ukupan Iznos Racuna"] = r.UkupanIznosRacuna;
+			jr["Nacin Placanja"] = r.NacinPlacanja;
+			jr["Status Racuna"] = r.Status;
+			rezultat.push_back(jr);
+		}
+		res.set_content(rezultat.dump(4), "application/json");
+		});
+	server.Get("/moji-racuni", [&baza, &sesije, &sesijeMutex](const httplib::Request& req, httplib::Response& res) {
+		auto username = PozivalacIzTokena(req, sesije, sesijeMutex);
+		int GostID = baza.UzmiGostID(username);
+		if (GostID == -1) {
+			res.status = 403;
+			res.set_content("{\"Greska\":\"Racun nije povezan sa gostom\"}", "application/json");
+			return;
+		}
+		std::vector<Racun>racuni = baza.UzmiMojeRacune(GostID);
 		json rezultat = json::array();
 		for (const auto& r : racuni) {
 			json jr;
