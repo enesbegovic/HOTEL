@@ -57,15 +57,17 @@ int main() {
 			std::lock_guard<mutex>lock(sesijeMutex);
 			auto it = sesije.find(token);
 			if (it != sesije.end() && it->second.Vrijeme > std::chrono::steady_clock::now()) {
-				bool Mijenja = (req.method == "POST" || req.method == "PUT" || req.method == "DELETE")
-					&& req.path != "/logout";
-				bool Citanje = (req.path.rfind("/gosti", 0) == 0 || req.path.rfind("/rezervacije", 0) == 0 || req.path.rfind("/racuni", 0) == 0);
-				if ((Mijenja||Citanje) && it->second.Uloga != "admin") {
-					res.status = 403;
-					res.set_content("{\"Greska\":\"Nemate dozvolu za ovu akciju\"}", "application/json");
-					return httplib::Server::HandlerResponse::Handled;
+				bool DozvoljenoZaCitanje = (req.method == "GET" && (req.path.rfind("/sobe", 0) == 0 || req.path == "/moje-rezervacije" || req.path == "/moji-racuni"))
+					|| req.path == "/logout";
+				if (DozvoljenoZaCitanje) {
+					return httplib::Server::HandlerResponse::Unhandled;
 				}
-				return httplib::Server::HandlerResponse::Unhandled;
+				if (it->second.Uloga == "admin") {
+					return httplib::Server::HandlerResponse::Unhandled;
+				}
+				res.status = 403;
+				res.set_content("{\"Greska\":\"Nemate dozvolu za ovu akciju\"}", "application/json");
+				return httplib::Server::HandlerResponse::Handled;
 			}
 		}
 		res.status = 401;
