@@ -604,6 +604,26 @@ int main() {
 			string Pocetak = tijelo.at("pocetak");
 			string Kraj = tijelo.at("kraj");
 		    int novaRezervacijaID=baza.ZakaziRezervacijuPostojecemGostu(JMBG, BrojSobe, Pocetak, Kraj);
+			if (novaRezervacijaID == -2) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Trazena soba ne postoji\"}", "application/json");
+				return;
+			}
+			if (novaRezervacijaID == -3) {
+				res.status = 409;
+				res.set_content("{\"Greska\":\"Rezervacija za trazeni vremenski period vec postoji\"}", "application/json");
+				return;
+			}
+			if (novaRezervacijaID == -4) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Trazeni gost ne postoji\"}", "application/json");
+				return;
+			}
+			if (novaRezervacijaID == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri zakazivanju rezervacije postojecem gostu\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Uspijesno zakazana rezervacije";
 			Poruka["RezervacijaID"] = novaRezervacijaID;

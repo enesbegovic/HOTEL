@@ -517,6 +517,7 @@ int Baza::BrojRezervacija() {
 	return count;
 }
 int Baza::ZakaziRezervacijuPostojecemGostu(string JMBG, int BrojSobe, string Pocetak, string Kraj) {
+	std::lock_guard<mutex>lock(mtx);
 	sqlite3_stmt* rawStmtProvjeraSobe;
 	int SobaID = 0;
 	string sqlProvjeraSobe =
@@ -533,12 +534,12 @@ int Baza::ZakaziRezervacijuPostojecemGostu(string JMBG, int BrojSobe, string Poc
 	}
 	if (SobaID == 0) {
 		cout << "GRESKA PRI ZAKAZIVANJU REZERVACIJE-NE POSTOJI TRAZENA SOBA" << endl;
-		return -1;
+		return -2;
 	}
 	sqlite3_stmt* rawStmtProvjeraRezervacije;
 	int count = 0;
 	string sqlProvjeraRezervacije =
-		"SELECT COUNT (*) FROM Rezervacije WHERE SobaID=? AND Pocetak=? AND Kraj=?;";
+		"SELECT COUNT (*) FROM Rezervacije WHERE SobaID=? AND Pocetak<? AND Kraj>? AND StatusRezervacije != 'otkazana';";
 	int rc1 = sqlite3_prepare_v2(db, sqlProvjeraRezervacije.c_str(), -1, &rawStmtProvjeraRezervacije, nullptr);
 	if (rc1 != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI PROVJERE REZERVACIJE:" << sqlite3_errmsg(db) << endl;
@@ -546,15 +547,15 @@ int Baza::ZakaziRezervacijuPostojecemGostu(string JMBG, int BrojSobe, string Poc
 	}
 	StmtPtr stmtProvjeraRezervacije(rawStmtProvjeraRezervacije);
 	sqlite3_bind_int(stmtProvjeraRezervacije.get(), 1, SobaID);
-	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 2, Pocetak.c_str(), -1, SQLITE_TRANSIENT);
-	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 3, Kraj.c_str(), -1, SQLITE_TRANSIENT);
-	if (sqlite3_step(stmtProvjeraRezervacije.get()) == SQLITE_ROW) {
-		count = sqlite3_column_int(stmtProvjeraRezervacije.get(), 0);
-	}
-	
-	if (count > 0) {
-		cout << "GRESKA PRI ZAKAZIVANJU REZERVACIJE-REZERVACIJA VEC POSTOJI" << endl;
+	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 2, Kraj.c_str(), -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 3, Pocetak.c_str(), -1, SQLITE_TRANSIENT);
+	if (sqlite3_step(stmtProvjeraRezervacije.get()) != SQLITE_ROW) {
 		return -1;
+	}
+	count = sqlite3_column_int(stmtProvjeraRezervacije.get(), 0);
+	if (count > 0) {
+		cout << "GRESKA PRI ZAKAZIVANJU REZERVACIJE-REZERVACIJA U TRAZENOM VREMENSKOM PERIODU VEC POSTOJI" << endl;
+		return -3;
 	}
 	sqlite3_stmt* rawStmtProvjera;
 	int GostID = 0;
@@ -573,7 +574,7 @@ int Baza::ZakaziRezervacijuPostojecemGostu(string JMBG, int BrojSobe, string Poc
 	
 	if (GostID == 0) {
 		cout << "GRESKA PRI ZAKAZIVANJU REZERVACIJE-NE POSTOJI TRAZENI GOST" << endl;
-		return -1;
+		return -4;
 	}
 	sqlite3_stmt* rawStmt;
 	string sql =
