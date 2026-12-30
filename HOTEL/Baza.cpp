@@ -234,7 +234,10 @@ void Baza::PrikaziSveSobePremaStatusu(string Status) {
 	
 }
 int Baza::DodajGostaIZakaziRezervaciju(string ImePrezime, string JMBG, string email, int BrojSobe, string Pocetak, string Kraj) {
-	IzvrsiUpit("BEGIN TRANSACTION;", "GRESKA PRI POKRETANJU TRANSAKCIJE");
+	std::lock_guard<mutex>lock(mtx);
+	if (!IzvrsiUpit("BEGIN TRANSACTION;", "GRESKA PRI POKRETANJU TRANSAKCIJE")) {
+		return -1;
+	}
 	sqlite3_stmt* rawStmtGost;
 	string sqlGost =
 		"INSERT INTO Gosti(ImePrezime, JMBG, Email) VALUES(?, ?, ?);";
@@ -242,7 +245,7 @@ int Baza::DodajGostaIZakaziRezervaciju(string ImePrezime, string JMBG, string em
 	if (rc != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI DODAVANJA GOSTA:" << sqlite3_errmsg(db) << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBAC-u");
-		return 0;
+		return -1;
 	}
 	StmtPtr stmtGost(rawStmtGost);
 	sqlite3_bind_text(stmtGost.get(), 1, ImePrezime.c_str(), -1, SQLITE_TRANSIENT);
@@ -251,8 +254,12 @@ int Baza::DodajGostaIZakaziRezervaciju(string ImePrezime, string JMBG, string em
 	rc = sqlite3_step(stmtGost.get());
 	if (rc != SQLITE_DONE) {
 		cout << "GRESKA PRI DODAVANJU GOSTA:" << sqlite3_errmsg(db) << endl;
+		int kod = sqlite3_extended_errcode(db);
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-		return 0;
+		if (kod == SQLITE_CONSTRAINT_UNIQUE) {
+			return -3;
+		}
+		return -1;
 	}
 	int GostID = (int)sqlite3_last_insert_rowid(db);
 	sqlite3_stmt* rawStmtProvjeraSobe;
@@ -263,37 +270,37 @@ int Baza::DodajGostaIZakaziRezervaciju(string ImePrezime, string JMBG, string em
 	if (rc1 != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI PROVJERE SOBE:" << sqlite3_errmsg(db) << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-		return 0;
+		return -1;
 	}
 	StmtPtr stmtProvjeraSobe(rawStmtProvjeraSobe);
 	sqlite3_bind_int(stmtProvjeraSobe.get(), 1, BrojSobe);
 	if (sqlite3_step(stmtProvjeraSobe.get()) == SQLITE_ROW) {
 		SobaID = sqlite3_column_int(stmtProvjeraSobe.get(), 0);
 	}
-	
 	if (SobaID == 0) {
-		cout << "GRESKA PRI DODAVANJU REZERVACIJE-NE POSTOJI TRAZENA SOBA" << endl;
+		cout << "GRESKA PRI ZAKAZIVANJU REZERVACIJE:TRAZENA SOBA NE POSTOJI" << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-		return 0;
+		return -2;
 	}
 	sqlite3_stmt* rawStmtProvjeraRezervacije;
 	int count = 0;
 	string sqlProvjeraRezervacije =
-		"SELECT COUNT (*) FROM Rezervacije WHERE SobaID=? AND Pocetak=? AND Kraj=?;";
+		"SELECT COUNT (*) FROM Rezervacije WHERE SobaID=? AND Pocetak<? AND Kraj>? AND StatusRezervacije != 'otkazana';";
 	int rc3 = sqlite3_prepare_v2(db, sqlProvjeraRezervacije.c_str(), -1, &rawStmtProvjeraRezervacije, nullptr);
 	if (rc3 != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI PROVJERE REZERVACIJE:" << sqlite3_errmsg(db) << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-		return 0;
+		return -1;
 	}
 	StmtPtr stmtProvjeraRezervacije(rawStmtProvjeraRezervacije);
 	sqlite3_bind_int(stmtProvjeraRezervacije.get(), 1, SobaID);
-	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 2, Pocetak.c_str(), -1, SQLITE_TRANSIENT);
-	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 3, Kraj.c_str(), -1, SQLITE_TRANSIENT);
-	if (sqlite3_step(stmtProvjeraRezervacije.get()) == SQLITE_ROW) {
-		count = sqlite3_column_int(stmtProvjeraRezervacije.get(), 0);
+	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 2, Kraj.c_str(), -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 3, Pocetak.c_str(), -1, SQLITE_TRANSIENT);
+	if (sqlite3_step(stmtProvjeraRezervacije.get())  != SQLITE_ROW) {
+		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
+		return -1;
 	}
-
+	count = sqlite3_column_int(stmtProvjeraRezervacije.get(), 0);
 	if (count > 0) {
 		cout << "GRESKA PRI ZAKAZIVANJU REZERVACIJE-REZERVACIJA ZA TRAZENI VREMENSKI PERIOD VEC POSTOJI" << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
@@ -306,7 +313,7 @@ int Baza::DodajGostaIZakaziRezervaciju(string ImePrezime, string JMBG, string em
 	if (rc2 != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI DODAVANJA REZERVACIJE" << sqlite3_errmsg(db) << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-		return 0;
+		return -1;
 	}
 	StmtPtr stmtRezervacija(rawStmtRezervacija);
 	sqlite3_bind_int(stmtRezervacija.get(), 1, GostID);
@@ -317,9 +324,12 @@ int Baza::DodajGostaIZakaziRezervaciju(string ImePrezime, string JMBG, string em
 	if (rc2 != SQLITE_DONE) {
 		cout << "GRESKA PRI DODAVANJU REZERVACIJE:" << sqlite3_errmsg(db) << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-		return 0;
+		return -1;
 	}
-	IzvrsiUpit("COMMIT;", "GRESKA PRI COMMIT-u");
+	if (!IzvrsiUpit("COMMIT;", "GRESKA PRI COMMIT-u")) {
+		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
+		return -1;
+	}
 	int RezervacijaID = sqlite3_last_insert_rowid(db);
 	cout << "TRANSAKCIJA USPJESNA-DODANI GOST I REZERVACIJA" << endl;
 	return RezervacijaID;

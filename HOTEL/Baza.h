@@ -4,6 +4,7 @@
 #include"sqlite3.h"
 #include "StmtPtr.h"
 #include <vector>
+#include <mutex>
 using namespace std;
 struct Soba {
 	int ID;
@@ -37,6 +38,7 @@ struct Racun {
 };
 class Baza {
 	sqlite3* db;
+	std::mutex mtx;
 public:
 	Baza(string PutanjaBaze="Hotel.db");
 	~Baza();
