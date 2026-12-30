@@ -658,8 +658,27 @@ int main() {
 			json tijelo = json::parse(req.body);
 			int RezervacijaID = tijelo.at("rezervacijaid");
 			string Datum = tijelo.at("datum");
-			string NacinPlacanja = tijelo.at("placanje");
-			baza.KreirajRacun(RezervacijaID, Datum, NacinPlacanja);
+			int rezultat=baza.KreirajRacun(RezervacijaID, Datum);
+			if (rezultat == -2) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Ne postoji trazena rezervacija\"}", "application/json");
+				return;
+			}
+			if (rezultat == -3) {
+				res.status = 409;
+				res.set_content("{\"Greska\":\"Trazena rezervacija je otkazana\"}", "application/json");
+				return;
+			}
+			if (rezultat == -4) {
+				res.status = 409;
+				res.set_content("{\"Greska\":\"Racun vec postoji\"}", "application/json");
+				return;
+			}
+			if (rezultat == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri kreiranju racuna\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Racun uspijesno kreiran";
 			res.status = 201;

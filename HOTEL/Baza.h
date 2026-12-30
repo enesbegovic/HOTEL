@@ -71,7 +71,7 @@ public:
 	vector<Rezervacija>UzmiSveRezervacijeOtkazana(string status);
 	vector<Rezervacija>UzmiMojeRezervacije(int GostID);
 	int BrojRezervacija();
-	void KreirajRacun(int RezervacijID, string Datum, string NacinPlacanja);
+	int KreirajRacun(int RezervacijID, string Datum);
 	void AzurirajStatusRacuna(int RezervacijaID,string NoviStatus);
 	string StatusRacuna(int RezervacijaID);
 	void AzurirajNacinPlacanja(int RezervacijaID, string NoviNacin);
