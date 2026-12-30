@@ -186,9 +186,7 @@ int main() {
 			cin >> g;
 			cin.ignore();
 			string DatumPlacanjaISO = to_string(g) + "-" + (m < 10 ? "0" : "") + to_string(m) + "-" + (d < 10 ? "0" : "") + to_string(d);
-			cout << "Unesite Nacin Placanja Racuna(gotovina,kartica): ";
-			getline(cin, NacinPlacanja);
-			baza.KreirajRacun(RezervacijaID, DatumPlacanjaISO, NacinPlacanja);
+			baza.KreirajRacun(RezervacijaID, DatumPlacanjaISO);
 			break;
 		}
 		case 12:
