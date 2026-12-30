@@ -302,7 +302,17 @@ int main() {
 			int BrojSobe = tijelo.at("brojsobe");
 			int Kapacitet = tijelo.at("kapacitet");
 			int Cijena = tijelo.at("cijena");
-			baza.DodajSobu(BrojSobe, Kapacitet, Cijena);
+			int rezultat=baza.DodajSobu(BrojSobe, Kapacitet, Cijena);
+			if (rezultat == 0) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Soba vec postoji\"}", "application/json");
+				return;
+			}
+			if (rezultat == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri dodavanju sobe\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Soba uspijesno dodana";
 			res.status = 201;
@@ -320,7 +330,22 @@ int main() {
 			int BrojSobe = std::stoi(req.path_params.at("brojsobe"));
 			json tijelo = json::parse(req.body);
 			string Status = tijelo.at("status");
-			baza.AzurirajStatusSobe(BrojSobe, Status);
+			int rezultat=baza.AzurirajStatusSobe(BrojSobe, Status);
+			if (rezultat == -2) {
+				res.status = 400;
+				res.set_content("{\"Greska\":\"Nevazeci status\"}", "application/json");
+				return;
+			}
+			if (rezultat == 0) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Trazea soba ne postoji\"}", "application/json");
+				return;
+			}
+			if (rezultat == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri azuriranju statusa sobe\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Status sobe uspijesno azuriran";
 			res.status = 200;

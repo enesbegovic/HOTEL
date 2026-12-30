@@ -10,13 +10,15 @@ Baza::Baza(string PutanjaBaze) {
 Baza::~Baza() {
 	sqlite3_close(db);
 }
-void Baza::IzvrsiUpit(string sql,string PORUKAGRESKE) {
+bool Baza::IzvrsiUpit(string sql,string PORUKAGRESKE) {
 	char* errMsg = nullptr;
 	int rc = sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &errMsg);
 	if (rc != SQLITE_OK) {
 		cout << PORUKAGRESKE << ":" << errMsg << endl;
 		sqlite3_free(errMsg);
+		return false;
 	}
+	return true;
 }
 void Baza::KreirajTabelu() {
 	string sqlSoba =
@@ -72,7 +74,7 @@ void Baza::KreirajIndex() {
 	IzvrsiUpit("CREATE INDEX IF NOT EXISTS idx_rezervacije_gostid ON Rezervacije(GostID);", "GRESKA PRI KREIRANJU INDEXA ZA GOSTA");
 	IzvrsiUpit("CREATE INDEX IF NOT EXISTS idx_rezervacije_sobaid ON Rezervacije(SobaID);", "GRESKA PRI KREIRANJU INDEXA ZA SOBE");
 }
-void Baza::DodajSobu(int BrojSobe, int Kapacitet, int Cijena) {
+int Baza::DodajSobu(int BrojSobe, int Kapacitet, int Cijena) {
 	sqlite3_stmt* rawStmtProvjera;
 	int count = 0;
 	string sqlProvjera =
@@ -80,7 +82,7 @@ void Baza::DodajSobu(int BrojSobe, int Kapacitet, int Cijena) {
 	int rc = sqlite3_prepare_v2(db, sqlProvjera.c_str(), -1, &rawStmtProvjera, nullptr);
 	if (rc != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI PROVJERE SOBE:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	StmtPtr stmtProvjera(rawStmtProvjera);
 	sqlite3_bind_text(stmtProvjera.get(), 1, to_string(BrojSobe).c_str(), -1, SQLITE_TRANSIENT);
@@ -90,7 +92,7 @@ void Baza::DodajSobu(int BrojSobe, int Kapacitet, int Cijena) {
 	
 	if (count > 0) {
 		cout << "GRESKA PRI DODAVANJU SOBE-SOBA VEC POSTOJI" << endl;
-		return;
+		return 0;
 	}
 	sqlite3_stmt* rawStmt;
 	string sql =
@@ -98,7 +100,7 @@ void Baza::DodajSobu(int BrojSobe, int Kapacitet, int Cijena) {
 	int rc1 = sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr);
 	if (rc1 != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI DODAVANJA SOBE:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	StmtPtr stmt(rawStmt);
 	sqlite3_bind_int(stmt.get(), 1, BrojSobe);
@@ -108,18 +110,19 @@ void Baza::DodajSobu(int BrojSobe, int Kapacitet, int Cijena) {
 
 	if (rc1 != SQLITE_DONE) {
 		cout << "GRESKA PRI DODAVANJU SOBE:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	cout << "SOBA USPJESNO DODANA" << endl;
+	return 1;
 }
-void Baza::AzurirajStatusSobe(int BrojSobe, string StatusSobe) {
+int Baza::AzurirajStatusSobe(int BrojSobe, string StatusSobe) {
 	sqlite3_stmt* rawStmt;
 	string sql =
 		"UPDATE Sobe SET StatusSobe=? WHERE BrojSobe=?;";
 	int rc = sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr);
 	if (rc != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI AZURIRANJA:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	StmtPtr stmt(rawStmt);
 	sqlite3_bind_text(stmt.get(), 1, StatusSobe.c_str(), -1, SQLITE_TRANSIENT);
@@ -128,9 +131,18 @@ void Baza::AzurirajStatusSobe(int BrojSobe, string StatusSobe) {
 	
 	if (rc != SQLITE_DONE) {
 		cout << "GRESKA PRI AZURIRANJU STATUSA:" << sqlite3_errmsg(db) << endl;
-		return;
+		int kod = sqlite3_extended_errcode(db);
+		if (kod == SQLITE_CONSTRAINT_CHECK) {
+			return -2;
+		}
+		return -1;
+	}
+	if (sqlite3_changes(db) == 0) {
+		cout << "GRESKA PRI AZURIRANJU STATUSA:TRAZENA SOBA NE POSTOJI" << endl;
+		return 0;
 	}
 	cout << "STATUS SOBE USPJESNO AZURIRAN" << endl;
+	return 1;
 }
 string Baza::StatusSobe(int BrojSobe) {
 	sqlite3_stmt* rawStmt;

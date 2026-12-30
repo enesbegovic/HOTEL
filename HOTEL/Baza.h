@@ -40,11 +40,11 @@ class Baza {
 public:
 	Baza(string PutanjaBaze="Hotel.db");
 	~Baza();
-	void IzvrsiUpit(string sql,string PORUKAGRESKE);
+	bool IzvrsiUpit(string sql,string PORUKAGRESKE);
 	void KreirajTabelu();
 	void KreirajIndex();
-	void DodajSobu(int BrojSobe, int kapacitet, int Cijena);
-	void AzurirajStatusSobe(int BrojSobe, string NoviStatus);
+	int DodajSobu(int BrojSobe, int kapacitet, int Cijena);
+	int AzurirajStatusSobe(int BrojSobe, string NoviStatus);
 	string StatusSobe(int BrojSobe);
 	void PrikaziSveSobe();
 	vector<Soba>UzmiSveSobe();
