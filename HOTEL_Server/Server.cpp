@@ -333,7 +333,7 @@ int main() {
 			int rezultat=baza.AzurirajStatusSobe(BrojSobe, Status);
 			if (rezultat == -2) {
 				res.status = 400;
-				res.set_content("{\"Greska\":\"Nevazeci status\"}", "application/json");
+				res.set_content("{\"Greska\":\"Nevazeci status sobe\"}", "application/json");
 				return;
 			}
 			if (rezultat == 0) {
@@ -563,7 +563,27 @@ int main() {
 			int BrojSobe = std::stoi(req.path_params.at("brojsobe"));
 			json tijelo = json::parse(req.body);
 			string Status = tijelo.at("status");
-			baza.AzurirajStatusRezervacijeIStatusSobe(RezervacijaID, BrojSobe, Status);
+			int rezultat=baza.AzurirajStatusRezervacijeIStatusSobe(RezervacijaID, BrojSobe, Status);
+			if (rezultat == -3) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Ne postoji trazena rezervacija\"}", "application/json");
+				return;
+			}
+			if (rezultat == -2) {
+				res.status = 400;
+				res.set_content("{\"Greska\":\"Nevazeci status rezervacije\"}", "application/json");
+				return;
+			}
+			if (rezultat == -4) {
+				res.status = 409;
+				res.set_content("{\"Greska\":\"Trazena soba ne priprada ovoj rezervaciji\"}", "application/json");
+				return;
+			}
+			if (rezultat == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri azuriranju statusa rezervacije\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Uspijesno azurirani status rezrvacije i status sobe";
 			res.status = 200;

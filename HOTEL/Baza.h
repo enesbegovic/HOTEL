@@ -56,7 +56,7 @@ public:
 	int BrojSoba();
 	void PrikaziSveSobePremaStatusu(string Status);
 	int DodajGostaIZakaziRezervaciju(string ImePrezime, string JMBG, string email, int BrojSobe, string Pocetak, string Kraj);
-	void AzurirajStatusRezervacijeIStatusSobe(int RezervacijaID, int BrojSobe, string NoviStatus);
+	int AzurirajStatusRezervacijeIStatusSobe(int RezervacijaID, int BrojSobe, string NoviStatus);
 	string StatusRezervacijeStatusSobe(int RezervacijaID, int BrojSobe);
 	int ZakaziRezervacijuPostojecemGostu(string JMBG, int BrojSobe, string Pocetak, string Kraj);
 	void PrikaziSveRezervacijePremaStatusu(string Status);
