@@ -4,6 +4,7 @@
 #include"sqlite3.h"
 #include "StmtPtr.h"
 #include <vector>
+#include <mutex>
 using namespace std;
 struct Soba {
 	int ID;
@@ -37,14 +38,15 @@ struct Racun {
 };
 class Baza {
 	sqlite3* db;
+	std::mutex mtx;
 public:
 	Baza(string PutanjaBaze="Hotel.db");
 	~Baza();
-	void IzvrsiUpit(string sql,string PORUKAGRESKE);
+	bool IzvrsiUpit(string sql,string PORUKAGRESKE);
 	void KreirajTabelu();
 	void KreirajIndex();
-	void DodajSobu(int BrojSobe, int kapacitet, int Cijena);
-	void AzurirajStatusSobe(int BrojSobe, string NoviStatus);
+	int DodajSobu(int BrojSobe, int kapacitet, int Cijena);
+	int AzurirajStatusSobe(int BrojSobe, string NoviStatus);
 	string StatusSobe(int BrojSobe);
 	void PrikaziSveSobe();
 	vector<Soba>UzmiSveSobe();
@@ -54,7 +56,7 @@ public:
 	int BrojSoba();
 	void PrikaziSveSobePremaStatusu(string Status);
 	int DodajGostaIZakaziRezervaciju(string ImePrezime, string JMBG, string email, int BrojSobe, string Pocetak, string Kraj);
-	void AzurirajStatusRezervacijeIStatusSobe(int RezervacijaID, int BrojSobe, string NoviStatus);
+	int AzurirajStatusRezervacijeIStatusSobe(int RezervacijaID, int BrojSobe, string NoviStatus);
 	string StatusRezervacijeStatusSobe(int RezervacijaID, int BrojSobe);
 	int ZakaziRezervacijuPostojecemGostu(string JMBG, int BrojSobe, string Pocetak, string Kraj);
 	void PrikaziSveRezervacijePremaStatusu(string Status);
@@ -69,10 +71,10 @@ public:
 	vector<Rezervacija>UzmiSveRezervacijeOtkazana(string status);
 	vector<Rezervacija>UzmiMojeRezervacije(int GostID);
 	int BrojRezervacija();
-	void KreirajRacun(int RezervacijID, string Datum, string NacinPlacanja);
-	void AzurirajStatusRacuna(int RezervacijaID,string NoviStatus);
+	int KreirajRacun(int RezervacijID, string Datum);
+	int AzurirajStatusRacuna(int RezervacijaID,string NoviStatus);
 	string StatusRacuna(int RezervacijaID);
-	void AzurirajNacinPlacanja(int RezervacijaID, string NoviNacin);
+	int AzurirajNacinPlacanja(int RezervacijaID, string NoviNacin);
 	string NacinPlacanja(int RezervacijaID);
 	void PrikaziSveRacune();
 	vector<Racun>UzmiSveRacune();

@@ -112,7 +112,7 @@ TEST(BazaTest, DodajRacunProvjeraBrojaRacuna) {
 	testBaza.KreirajTabelu();
 	testBaza.DodajSobu(1, 3, 90);
 	testBaza.DodajGostaIZakaziRezervaciju("Gost Gostic", "123456", "E-mail", 1, "2026-08-10", "2026-08-15");
-	testBaza.KreirajRacun(1, "2026-08-15", "kartica");
+	testBaza.KreirajRacun(1, "2026-08-15");
 	EXPECT_EQ(testBaza.BrojRacuna(), 1);
 }
 TEST(BazaTest, DodajDupliRacunProvjeraBrojaRacuna) {
@@ -120,11 +120,11 @@ TEST(BazaTest, DodajDupliRacunProvjeraBrojaRacuna) {
 	testBaza.KreirajTabelu();
 	testBaza.DodajSobu(1, 3, 90);
 	testBaza.DodajGostaIZakaziRezervaciju("Gost Gostic", "123456", "E-mail", 1, "2026-08-10", "2026-08-15");
-	testBaza.KreirajRacun(1, "2026-08-15", "kartica");
+	testBaza.KreirajRacun(1, "2026-08-15");
 	EXPECT_EQ(testBaza.BrojRacuna(), 1);
 	testBaza.DodajSobu(2, 4, 120);
 	testBaza.DodajGostaIZakaziRezervaciju("Gost1", "654321", "E-mail", 2, "2026-08-30", "2026-09-05");
-	testBaza.KreirajRacun(1, "2026-09-05", "kartica");
+	testBaza.KreirajRacun(1, "2026-09-05");
 	EXPECT_EQ(testBaza.BrojRacuna(), 1);
 }
 TEST(BazaTest, AzurirajStatusRacunaProvjeriProvjeriVrijednostStatusRacuna) {
@@ -132,7 +132,7 @@ TEST(BazaTest, AzurirajStatusRacunaProvjeriProvjeriVrijednostStatusRacuna) {
 	testBaza.KreirajTabelu();
 	testBaza.DodajSobu(1, 3, 90);
 	int RezervacijaID=testBaza.DodajGostaIZakaziRezervaciju("Gost Gostic", "123456", "E-mail", 1, "2026-08-10", "2026-08-15");
-	testBaza.KreirajRacun(RezervacijaID, "2026-08-15", "kartica");
+	testBaza.KreirajRacun(RezervacijaID, "2026-08-15");
 	testBaza.AzurirajStatusRacuna(RezervacijaID, "placen");
 	EXPECT_EQ(testBaza.StatusRacuna(RezervacijaID), "placen");
 }
@@ -141,7 +141,7 @@ TEST(BazaTest, AzurirajNacinPlacanjaProvjeriVrijednostNacinaPlacanja) {
 	testBaza.KreirajTabelu();
 	testBaza.DodajSobu(1, 3, 90);
 	int RezervacijaID = testBaza.DodajGostaIZakaziRezervaciju("Gost Gostic", "123456", "E-mail", 1, "2026-08-10", "2026-08-15");
-	testBaza.KreirajRacun(RezervacijaID, "2026-08-15", "kartica");
+	testBaza.KreirajRacun(RezervacijaID, "2026-08-15");
 	testBaza.AzurirajNacinPlacanja(RezervacijaID, "gotovina");
 	EXPECT_EQ(testBaza.NacinPlacanja(RezervacijaID), "gotovina");
 }

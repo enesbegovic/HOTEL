@@ -10,13 +10,15 @@ Baza::Baza(string PutanjaBaze) {
 Baza::~Baza() {
 	sqlite3_close(db);
 }
-void Baza::IzvrsiUpit(string sql,string PORUKAGRESKE) {
+bool Baza::IzvrsiUpit(string sql,string PORUKAGRESKE) {
 	char* errMsg = nullptr;
 	int rc = sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &errMsg);
 	if (rc != SQLITE_OK) {
 		cout << PORUKAGRESKE << ":" << errMsg << endl;
 		sqlite3_free(errMsg);
+		return false;
 	}
+	return true;
 }
 void Baza::KreirajTabelu() {
 	string sqlSoba =
@@ -72,7 +74,7 @@ void Baza::KreirajIndex() {
 	IzvrsiUpit("CREATE INDEX IF NOT EXISTS idx_rezervacije_gostid ON Rezervacije(GostID);", "GRESKA PRI KREIRANJU INDEXA ZA GOSTA");
 	IzvrsiUpit("CREATE INDEX IF NOT EXISTS idx_rezervacije_sobaid ON Rezervacije(SobaID);", "GRESKA PRI KREIRANJU INDEXA ZA SOBE");
 }
-void Baza::DodajSobu(int BrojSobe, int Kapacitet, int Cijena) {
+int Baza::DodajSobu(int BrojSobe, int Kapacitet, int Cijena) {
 	sqlite3_stmt* rawStmtProvjera;
 	int count = 0;
 	string sqlProvjera =
@@ -80,7 +82,7 @@ void Baza::DodajSobu(int BrojSobe, int Kapacitet, int Cijena) {
 	int rc = sqlite3_prepare_v2(db, sqlProvjera.c_str(), -1, &rawStmtProvjera, nullptr);
 	if (rc != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI PROVJERE SOBE:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	StmtPtr stmtProvjera(rawStmtProvjera);
 	sqlite3_bind_text(stmtProvjera.get(), 1, to_string(BrojSobe).c_str(), -1, SQLITE_TRANSIENT);
@@ -90,7 +92,7 @@ void Baza::DodajSobu(int BrojSobe, int Kapacitet, int Cijena) {
 	
 	if (count > 0) {
 		cout << "GRESKA PRI DODAVANJU SOBE-SOBA VEC POSTOJI" << endl;
-		return;
+		return 0;
 	}
 	sqlite3_stmt* rawStmt;
 	string sql =
@@ -98,7 +100,7 @@ void Baza::DodajSobu(int BrojSobe, int Kapacitet, int Cijena) {
 	int rc1 = sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr);
 	if (rc1 != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI DODAVANJA SOBE:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	StmtPtr stmt(rawStmt);
 	sqlite3_bind_int(stmt.get(), 1, BrojSobe);
@@ -108,18 +110,19 @@ void Baza::DodajSobu(int BrojSobe, int Kapacitet, int Cijena) {
 
 	if (rc1 != SQLITE_DONE) {
 		cout << "GRESKA PRI DODAVANJU SOBE:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	cout << "SOBA USPJESNO DODANA" << endl;
+	return 1;
 }
-void Baza::AzurirajStatusSobe(int BrojSobe, string StatusSobe) {
+int Baza::AzurirajStatusSobe(int BrojSobe, string StatusSobe) {
 	sqlite3_stmt* rawStmt;
 	string sql =
 		"UPDATE Sobe SET StatusSobe=? WHERE BrojSobe=?;";
 	int rc = sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr);
 	if (rc != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI AZURIRANJA:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	StmtPtr stmt(rawStmt);
 	sqlite3_bind_text(stmt.get(), 1, StatusSobe.c_str(), -1, SQLITE_TRANSIENT);
@@ -128,9 +131,18 @@ void Baza::AzurirajStatusSobe(int BrojSobe, string StatusSobe) {
 	
 	if (rc != SQLITE_DONE) {
 		cout << "GRESKA PRI AZURIRANJU STATUSA:" << sqlite3_errmsg(db) << endl;
-		return;
+		int kod = sqlite3_extended_errcode(db);
+		if (kod == SQLITE_CONSTRAINT_CHECK) {
+			return -2;
+		}
+		return -1;
+	}
+	if (sqlite3_changes(db) == 0) {
+		cout << "GRESKA PRI AZURIRANJU STATUSA:TRAZENA SOBA NE POSTOJI" << endl;
+		return 0;
 	}
 	cout << "STATUS SOBE USPJESNO AZURIRAN" << endl;
+	return 1;
 }
 string Baza::StatusSobe(int BrojSobe) {
 	sqlite3_stmt* rawStmt;
@@ -222,7 +234,10 @@ void Baza::PrikaziSveSobePremaStatusu(string Status) {
 	
 }
 int Baza::DodajGostaIZakaziRezervaciju(string ImePrezime, string JMBG, string email, int BrojSobe, string Pocetak, string Kraj) {
-	IzvrsiUpit("BEGIN TRANSACTION;", "GRESKA PRI POKRETANJU TRANSAKCIJE");
+	std::lock_guard<mutex>lock(mtx);
+	if (!IzvrsiUpit("BEGIN TRANSACTION;", "GRESKA PRI POKRETANJU TRANSAKCIJE")) {
+		return -1;
+	}
 	sqlite3_stmt* rawStmtGost;
 	string sqlGost =
 		"INSERT INTO Gosti(ImePrezime, JMBG, Email) VALUES(?, ?, ?);";
@@ -230,7 +245,7 @@ int Baza::DodajGostaIZakaziRezervaciju(string ImePrezime, string JMBG, string em
 	if (rc != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI DODAVANJA GOSTA:" << sqlite3_errmsg(db) << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBAC-u");
-		return 0;
+		return -1;
 	}
 	StmtPtr stmtGost(rawStmtGost);
 	sqlite3_bind_text(stmtGost.get(), 1, ImePrezime.c_str(), -1, SQLITE_TRANSIENT);
@@ -239,8 +254,12 @@ int Baza::DodajGostaIZakaziRezervaciju(string ImePrezime, string JMBG, string em
 	rc = sqlite3_step(stmtGost.get());
 	if (rc != SQLITE_DONE) {
 		cout << "GRESKA PRI DODAVANJU GOSTA:" << sqlite3_errmsg(db) << endl;
+		int kod = sqlite3_extended_errcode(db);
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-		return 0;
+		if (kod == SQLITE_CONSTRAINT_UNIQUE) {
+			return -3;
+		}
+		return -1;
 	}
 	int GostID = (int)sqlite3_last_insert_rowid(db);
 	sqlite3_stmt* rawStmtProvjeraSobe;
@@ -251,37 +270,37 @@ int Baza::DodajGostaIZakaziRezervaciju(string ImePrezime, string JMBG, string em
 	if (rc1 != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI PROVJERE SOBE:" << sqlite3_errmsg(db) << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-		return 0;
+		return -1;
 	}
 	StmtPtr stmtProvjeraSobe(rawStmtProvjeraSobe);
 	sqlite3_bind_int(stmtProvjeraSobe.get(), 1, BrojSobe);
 	if (sqlite3_step(stmtProvjeraSobe.get()) == SQLITE_ROW) {
 		SobaID = sqlite3_column_int(stmtProvjeraSobe.get(), 0);
 	}
-	
 	if (SobaID == 0) {
-		cout << "GRESKA PRI DODAVANJU REZERVACIJE-NE POSTOJI TRAZENA SOBA" << endl;
+		cout << "GRESKA PRI ZAKAZIVANJU REZERVACIJE:TRAZENA SOBA NE POSTOJI" << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-		return 0;
+		return -2;
 	}
 	sqlite3_stmt* rawStmtProvjeraRezervacije;
 	int count = 0;
 	string sqlProvjeraRezervacije =
-		"SELECT COUNT (*) FROM Rezervacije WHERE SobaID=? AND Pocetak=? AND Kraj=?;";
+		"SELECT COUNT (*) FROM Rezervacije WHERE SobaID=? AND Pocetak<? AND Kraj>? AND StatusRezervacije != 'otkazana';";
 	int rc3 = sqlite3_prepare_v2(db, sqlProvjeraRezervacije.c_str(), -1, &rawStmtProvjeraRezervacije, nullptr);
 	if (rc3 != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI PROVJERE REZERVACIJE:" << sqlite3_errmsg(db) << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-		return 0;
+		return -1;
 	}
 	StmtPtr stmtProvjeraRezervacije(rawStmtProvjeraRezervacije);
 	sqlite3_bind_int(stmtProvjeraRezervacije.get(), 1, SobaID);
-	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 2, Pocetak.c_str(), -1, SQLITE_TRANSIENT);
-	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 3, Kraj.c_str(), -1, SQLITE_TRANSIENT);
-	if (sqlite3_step(stmtProvjeraRezervacije.get()) == SQLITE_ROW) {
-		count = sqlite3_column_int(stmtProvjeraRezervacije.get(), 0);
+	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 2, Kraj.c_str(), -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 3, Pocetak.c_str(), -1, SQLITE_TRANSIENT);
+	if (sqlite3_step(stmtProvjeraRezervacije.get())  != SQLITE_ROW) {
+		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
+		return -1;
 	}
-
+	count = sqlite3_column_int(stmtProvjeraRezervacije.get(), 0);
 	if (count > 0) {
 		cout << "GRESKA PRI ZAKAZIVANJU REZERVACIJE-REZERVACIJA ZA TRAZENI VREMENSKI PERIOD VEC POSTOJI" << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
@@ -294,7 +313,7 @@ int Baza::DodajGostaIZakaziRezervaciju(string ImePrezime, string JMBG, string em
 	if (rc2 != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI DODAVANJA REZERVACIJE" << sqlite3_errmsg(db) << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-		return 0;
+		return -1;
 	}
 	StmtPtr stmtRezervacija(rawStmtRezervacija);
 	sqlite3_bind_int(stmtRezervacija.get(), 1, GostID);
@@ -305,15 +324,21 @@ int Baza::DodajGostaIZakaziRezervaciju(string ImePrezime, string JMBG, string em
 	if (rc2 != SQLITE_DONE) {
 		cout << "GRESKA PRI DODAVANJU REZERVACIJE:" << sqlite3_errmsg(db) << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-		return 0;
+		return -1;
 	}
-	IzvrsiUpit("COMMIT;", "GRESKA PRI COMMIT-u");
+	if (!IzvrsiUpit("COMMIT;", "GRESKA PRI COMMIT-u")) {
+		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
+		return -1;
+	}
 	int RezervacijaID = sqlite3_last_insert_rowid(db);
 	cout << "TRANSAKCIJA USPJESNA-DODANI GOST I REZERVACIJA" << endl;
 	return RezervacijaID;
 }
-void Baza::AzurirajStatusRezervacijeIStatusSobe(int RezervacijaID, int BrojSobe, string NoviStatus) {
-	IzvrsiUpit("BEGIN TRANSACTION;", "GRESKA PRI POKRETANJU TRANSAKCIJE");
+int Baza::AzurirajStatusRezervacijeIStatusSobe(int RezervacijaID, int BrojSobe, string NoviStatus) {
+	std::lock_guard<mutex>lock(mtx);
+	if (!IzvrsiUpit("BEGIN TRANSACTION;", "GRESKA PRI POKRETANJU TRANSAKCIJE")) {
+		return -1;
+	}
 	sqlite3_stmt* rawStmtStatusRerervacije;
 	string sqlRezervacija =
 		"UPDATE Rezervacije SET StatusRezervacije=? WHERE Rezervacije.ID=?;";
@@ -321,7 +346,7 @@ void Baza::AzurirajStatusRezervacijeIStatusSobe(int RezervacijaID, int BrojSobe,
 	if (rc != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI AZURIRANJA STATUSA REZERVACIJE" << sqlite3_errmsg(db) << endl;
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-		return;
+		return -1;
 	}
 	StmtPtr stmtStatusRerervacije(rawStmtStatusRerervacije);
 	sqlite3_bind_text(stmtStatusRerervacije.get(), 1, NoviStatus.c_str(), -1, SQLITE_TRANSIENT);
@@ -330,8 +355,16 @@ void Baza::AzurirajStatusRezervacijeIStatusSobe(int RezervacijaID, int BrojSobe,
 	
 	if (rc != SQLITE_DONE) {
 		cout << "GRESKA PRI AZURIRANJU STATUSA REZERVACIJE:" << sqlite3_errmsg(db) << endl;
+		int kod = sqlite3_extended_errcode(db);
 		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-		return;
+		if (kod == SQLITE_CONSTRAINT_CHECK) {
+			return -2;
+		}
+		return -1;
+	}
+	if (sqlite3_changes(db) == 0) {
+		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
+		return -3;
 	}
 	string trenutniStatusSobe = "";
 	if (NoviStatus == "u toku") {
@@ -343,26 +376,35 @@ void Baza::AzurirajStatusRezervacijeIStatusSobe(int RezervacijaID, int BrojSobe,
 	if (trenutniStatusSobe != "") {
 		sqlite3_stmt* rawStmtStatusSobe;
 		string sqlSoba =
-			"UPDATE Sobe SET StatusSobe=? WHERE BrojSobe=?;";
+			"UPDATE Sobe SET StatusSobe=? WHERE BrojSobe=? AND ID=(SELECT SobaID FROM Rezervacije WHERE ID=?);";
 		int rc1 = sqlite3_prepare_v2(db, sqlSoba.c_str(), -1, &rawStmtStatusSobe, nullptr);
 		if (rc1 != SQLITE_OK) {
 			cout << "GRESKA PRI PRIPREMI AZURIRANJA STATUSA SOBE:" << sqlite3_errmsg(db) << endl;
 			IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-			return;
+			return -1;
 		}
 		StmtPtr stmtStatusSobe(rawStmtStatusSobe);
 		sqlite3_bind_text(stmtStatusSobe.get(), 1, trenutniStatusSobe.c_str(), -1, SQLITE_TRANSIENT);
 		sqlite3_bind_int(stmtStatusSobe.get(), 2, BrojSobe);
+		sqlite3_bind_int(stmtStatusSobe.get(), 3, RezervacijaID);
 		rc1 = sqlite3_step(stmtStatusSobe.get());
 		
 		if (rc1 != SQLITE_DONE) {
 			cout << "GRESKA PRI AZURIRANJU STATUSA SOBE:" << sqlite3_errmsg(db) << endl;
 			IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
-			return;
+			return -1;
+		}
+		if (sqlite3_changes(db) == 0) {
+			IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
+			return -4;
 		}
 	}
-	IzvrsiUpit("COMMIT;", "GRESKA PRI COMMIT-u");
+	if (!IzvrsiUpit("COMMIT;", "GRESKA PRI COMMIT-u")) {
+		IzvrsiUpit("ROLLBACK;", "GRESKA PRI ROLLBACK-u");
+		return -1;
+	}
 	cout << "TRANSAKCIJA USPJESNA-AZURIRANI STATUS REZERVACIJE I STATUS SOBE" << endl;
+	return 1;
 }
 string Baza::StatusRezervacijeStatusSobe(int RezervacijaID, int BrojSobe) {
 	sqlite3_stmt* rawStmt;
@@ -475,6 +517,7 @@ int Baza::BrojRezervacija() {
 	return count;
 }
 int Baza::ZakaziRezervacijuPostojecemGostu(string JMBG, int BrojSobe, string Pocetak, string Kraj) {
+	std::lock_guard<mutex>lock(mtx);
 	sqlite3_stmt* rawStmtProvjeraSobe;
 	int SobaID = 0;
 	string sqlProvjeraSobe =
@@ -491,12 +534,12 @@ int Baza::ZakaziRezervacijuPostojecemGostu(string JMBG, int BrojSobe, string Poc
 	}
 	if (SobaID == 0) {
 		cout << "GRESKA PRI ZAKAZIVANJU REZERVACIJE-NE POSTOJI TRAZENA SOBA" << endl;
-		return -1;
+		return -2;
 	}
 	sqlite3_stmt* rawStmtProvjeraRezervacije;
 	int count = 0;
 	string sqlProvjeraRezervacije =
-		"SELECT COUNT (*) FROM Rezervacije WHERE SobaID=? AND Pocetak=? AND Kraj=?;";
+		"SELECT COUNT (*) FROM Rezervacije WHERE SobaID=? AND Pocetak<? AND Kraj>? AND StatusRezervacije != 'otkazana';";
 	int rc1 = sqlite3_prepare_v2(db, sqlProvjeraRezervacije.c_str(), -1, &rawStmtProvjeraRezervacije, nullptr);
 	if (rc1 != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI PROVJERE REZERVACIJE:" << sqlite3_errmsg(db) << endl;
@@ -504,15 +547,15 @@ int Baza::ZakaziRezervacijuPostojecemGostu(string JMBG, int BrojSobe, string Poc
 	}
 	StmtPtr stmtProvjeraRezervacije(rawStmtProvjeraRezervacije);
 	sqlite3_bind_int(stmtProvjeraRezervacije.get(), 1, SobaID);
-	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 2, Pocetak.c_str(), -1, SQLITE_TRANSIENT);
-	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 3, Kraj.c_str(), -1, SQLITE_TRANSIENT);
-	if (sqlite3_step(stmtProvjeraRezervacije.get()) == SQLITE_ROW) {
-		count = sqlite3_column_int(stmtProvjeraRezervacije.get(), 0);
-	}
-	
-	if (count > 0) {
-		cout << "GRESKA PRI ZAKAZIVANJU REZERVACIJE-REZERVACIJA VEC POSTOJI" << endl;
+	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 2, Kraj.c_str(), -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(stmtProvjeraRezervacije.get(), 3, Pocetak.c_str(), -1, SQLITE_TRANSIENT);
+	if (sqlite3_step(stmtProvjeraRezervacije.get()) != SQLITE_ROW) {
 		return -1;
+	}
+	count = sqlite3_column_int(stmtProvjeraRezervacije.get(), 0);
+	if (count > 0) {
+		cout << "GRESKA PRI ZAKAZIVANJU REZERVACIJE-REZERVACIJA U TRAZENOM VREMENSKOM PERIODU VEC POSTOJI" << endl;
+		return -3;
 	}
 	sqlite3_stmt* rawStmtProvjera;
 	int GostID = 0;
@@ -531,7 +574,7 @@ int Baza::ZakaziRezervacijuPostojecemGostu(string JMBG, int BrojSobe, string Poc
 	
 	if (GostID == 0) {
 		cout << "GRESKA PRI ZAKAZIVANJU REZERVACIJE-NE POSTOJI TRAZENI GOST" << endl;
-		return -1;
+		return -4;
 	}
 	sqlite3_stmt* rawStmt;
 	string sql =
@@ -587,31 +630,38 @@ void Baza::PrikaziSveRezervacijePremaStatusu(string Status) {
 	}
 	
 }
-void Baza::KreirajRacun(int RezervacijID, string Datum, string NacinPlacanja) {
+int Baza::KreirajRacun(int RezervacijID, string Datum) {
+	std::lock_guard<mutex>lock(mtx);
 	sqlite3_stmt* rawStmtProvjera;
 	int CijenaPoDanu = 0;
 	string Pocetak="", Kraj="";
+	string StatusRezervacije = "";
 	string sqlProvjera =
-		"SELECT Rezervacije.Pocetak, Rezervacije.Kraj, Sobe.CijenaPoDanu "
+		"SELECT Rezervacije.Pocetak, Rezervacije.Kraj, Rezervacije.StatusRezervacije, Sobe.CijenaPoDanu "
 		"FROM Rezervacije "
 		"JOIN Sobe ON Rezervacije.SobaID=Sobe.ID "
 		"WHERE Rezervacije.ID=?;";
 	int rc = sqlite3_prepare_v2(db, sqlProvjera.c_str(), -1, &rawStmtProvjera, nullptr);
 	if (rc != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI PROVJERE:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	StmtPtr stmtProvjera(rawStmtProvjera);
 	sqlite3_bind_int(stmtProvjera.get(), 1, RezervacijID);
 	if (sqlite3_step(stmtProvjera.get()) == SQLITE_ROW) {
 		Pocetak =(const char*) sqlite3_column_text(stmtProvjera.get(), 0);
 		Kraj = (const char*)sqlite3_column_text(stmtProvjera.get(), 1);
-		CijenaPoDanu = sqlite3_column_int(stmtProvjera.get(), 2);
+		StatusRezervacije = (const char*)sqlite3_column_text(stmtProvjera.get(), 2);
+		CijenaPoDanu = sqlite3_column_int(stmtProvjera.get(), 3);
 	}
 	
 	if (Pocetak == "" || Kraj == "") {
-		cout << "GRESKA PRI KREIRANJU RACUNA-NEISPRAVAN UNOS DATUMA" << endl;
-		return;
+		cout << "GRESKA PRI KREIRANJU RACUNA-NEPOSTOJI TRAZENA REZERVACIJA" << endl;
+		return -2;
+	}
+	if (StatusRezervacije == "otkazana") {
+		cout << "GRESKA PRI KREIRANJU RACUNA-TRAZENA REZERVACIJA JE OTKAZANA" << endl;
+		return -3;
 	}
 	sqlite3_stmt* rawStmtDani;
 	double BrojNocenja = 0;
@@ -620,45 +670,50 @@ void Baza::KreirajRacun(int RezervacijID, string Datum, string NacinPlacanja) {
 	int rc1 = sqlite3_prepare_v2(db, sqlDani.c_str(), -1, &rawStmtDani, nullptr);
 	if (rc1 != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI PROVJERE DANA:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	StmtPtr stmtDani(rawStmtDani);
 	sqlite3_bind_text(stmtDani.get(), 1, Kraj.c_str(), -1, SQLITE_TRANSIENT);
 	sqlite3_bind_text(stmtDani.get(), 2, Pocetak.c_str(), -1, SQLITE_TRANSIENT);
-	if (sqlite3_step(stmtDani.get()) == SQLITE_ROW) {
-		BrojNocenja = sqlite3_column_double(stmtDani.get(), 0);
+	if (sqlite3_step(stmtDani.get()) != SQLITE_ROW) {
+		return -1;
 	}
-	
+	BrojNocenja = sqlite3_column_double(stmtDani.get(), 0);
 	double UkupanIznos = CijenaPoDanu * BrojNocenja;
 	sqlite3_stmt* rawStmt;
 	string sql =
-		"INSERT INTO Racuni(RezervacijaID, DatumIzdavanjaRacuna, UkupanIznosRacuna, NacinPlacanja) VALUES(?, ?, ?, ?);";
+		"INSERT INTO Racuni(RezervacijaID, DatumIzdavanjaRacuna, UkupanIznosRacuna) VALUES(?, ?, ?);";
 	int rc2 = sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr);
 	if (rc2 != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI KREIRANJA RACUNA:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	StmtPtr stmt(rawStmt);
 	sqlite3_bind_int(stmt.get(), 1, RezervacijID);
 	sqlite3_bind_text(stmt.get(), 2, Datum.c_str(), -1, SQLITE_TRANSIENT);
 	sqlite3_bind_double(stmt.get(), 3, UkupanIznos);
-	sqlite3_bind_text(stmt.get(), 4, NacinPlacanja.c_str(), -1, SQLITE_TRANSIENT);
 	rc2 = sqlite3_step(stmt.get());
 	
 	if (rc2 != SQLITE_DONE) {
 		cout << "GRESKA PRI KREIRANJU RACUNA:" << sqlite3_errmsg(db) << endl;
-		return;
+		int kod = sqlite3_extended_errcode(db);
+		if (kod == SQLITE_CONSTRAINT_UNIQUE) {
+			return -4;
+		}
+		return -1;
 	}
 	cout << "RACUN USPJESNO KREIRAN,UKUPAN IZNOS RACUNA-" << UkupanIznos <<" KM"<< endl;
+	return 1;
 }
-void Baza::AzurirajStatusRacuna(int RezervacijaID,string NoviStatus) {
+int Baza::AzurirajStatusRacuna(int RezervacijaID,string NoviStatus) {
+	std::lock_guard<mutex>lock(mtx);
 	sqlite3_stmt* rawStmt;
 	string sql =
 		"UPDATE Racuni SET StatusRacuna=? WHERE RezervacijaID=?;";
 	int rc = sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr);
 	if (rc != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI AZURIRANJA RACUNA:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	StmtPtr stmt(rawStmt);
 	sqlite3_bind_text(stmt.get(), 1, NoviStatus.c_str(), -1, SQLITE_TRANSIENT);
@@ -667,9 +722,17 @@ void Baza::AzurirajStatusRacuna(int RezervacijaID,string NoviStatus) {
 	
 	if (rc != SQLITE_DONE) {
 		cout << "GRESKA PRI AZURIRANJU RACUNA:" << sqlite3_errmsg(db) << endl;
-		return;
+		int kod = sqlite3_extended_errcode(db);
+		if (kod == SQLITE_CONSTRAINT_CHECK) {
+			return -2;
+		}
+		return -1;
+	}
+	if (sqlite3_changes(db) == 0) {
+		return -3;
 	}
 	cout << "USPJESNO AZURIRAN STATUS RACUNA" << endl;
+	return 1;
 }
 string Baza::StatusRacuna(int RezervacijaID) {
 	sqlite3_stmt* rawStmt;
@@ -692,14 +755,15 @@ string Baza::StatusRacuna(int RezervacijaID) {
 	
 	return StatusRacuna;
 }
-void Baza::AzurirajNacinPlacanja(int RezervacijaID, string NoviNacin) {
+int Baza::AzurirajNacinPlacanja(int RezervacijaID, string NoviNacin) {
+	std::lock_guard<mutex>lock(mtx);
 	sqlite3_stmt* rawStmt;
 	string sql =
 		"UPDATE Racuni SET NacinPlacanja=? WHERE RezervacijaID=?;";
 	int rc = sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr);
 	if (rc != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI AZURIRANJA NACINA PLACANJA:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	StmtPtr stmt(rawStmt);
 	sqlite3_bind_text(stmt.get(), 1, NoviNacin.c_str(), -1, SQLITE_TRANSIENT);
@@ -708,9 +772,17 @@ void Baza::AzurirajNacinPlacanja(int RezervacijaID, string NoviNacin) {
 	
 	if (rc != SQLITE_DONE) {
 		cout << "GRESKA PRI AZURIRANJU NACINA PLACANJA:" << sqlite3_errmsg(db) << endl;
-		return;
+		int kod = sqlite3_extended_errcode(db);
+		if (kod == SQLITE_CONSTRAINT_CHECK) {
+			return -2;
+		}
+		return -1;
+	}
+	if (sqlite3_changes(db) == 0) {
+		return -3;
 	}
 	cout << "USPJESNO AZURIRAN NACIN PLACANJA" << endl;
+	return 1;
 }
 string Baza::NacinPlacanja(int RezervacijaID) {
 	sqlite3_stmt* rawStmt;

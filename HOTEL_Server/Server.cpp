@@ -302,7 +302,17 @@ int main() {
 			int BrojSobe = tijelo.at("brojsobe");
 			int Kapacitet = tijelo.at("kapacitet");
 			int Cijena = tijelo.at("cijena");
-			baza.DodajSobu(BrojSobe, Kapacitet, Cijena);
+			int rezultat=baza.DodajSobu(BrojSobe, Kapacitet, Cijena);
+			if (rezultat == 0) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Soba vec postoji\"}", "application/json");
+				return;
+			}
+			if (rezultat == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri dodavanju sobe\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Soba uspijesno dodana";
 			res.status = 201;
@@ -320,7 +330,22 @@ int main() {
 			int BrojSobe = std::stoi(req.path_params.at("brojsobe"));
 			json tijelo = json::parse(req.body);
 			string Status = tijelo.at("status");
-			baza.AzurirajStatusSobe(BrojSobe, Status);
+			int rezultat=baza.AzurirajStatusSobe(BrojSobe, Status);
+			if (rezultat == -2) {
+				res.status = 400;
+				res.set_content("{\"Greska\":\"Nevazeci status sobe\"}", "application/json");
+				return;
+			}
+			if (rezultat == 0) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Trazea soba ne postoji\"}", "application/json");
+				return;
+			}
+			if (rezultat == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri azuriranju statusa sobe\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Status sobe uspijesno azuriran";
 			res.status = 200;
@@ -493,7 +518,32 @@ int main() {
 			int BrojSobe = tijelo.at("brojsobe");
 			string Pocetak = tijelo.at("pocetak");
 			string Kraj = tijelo.at("kraj");
+			if (Pocetak > Kraj) {
+				res.status = 400;
+				res.set_content("{\"Greska\":\"Pocetak rezervacije mora biti prije kraja rezervacije\"}", "application/json");
+				return;
+			}
 			int novaRezervacijaID=baza.DodajGostaIZakaziRezervaciju(ImePrezime, JMBG, Email, BrojSobe, Pocetak, Kraj);
+			if (novaRezervacijaID == 0) {
+				res.status = 409;
+				res.set_content("{\"Greska\":\"Rezervacija vec postoji za trazeni vremenski period\"}", "application/json");
+				return;
+			}
+			if (novaRezervacijaID == -3) {
+				res.status = 409;
+				res.set_content("{\"Greska\":\"Gost s tim jmbg-om vec postoji\"}", "application/json");
+				return;
+			}
+			if (novaRezervacijaID == -2) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Trazena soba ne postoji\"}", "application/json");
+				return;
+			}
+			if (novaRezervacijaID == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri zakazivanju rezervacije\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Uspijeno dodani gost i rezervacija";
 			Poruka["RezervacijaID"] = novaRezervacijaID;
@@ -513,7 +563,27 @@ int main() {
 			int BrojSobe = std::stoi(req.path_params.at("brojsobe"));
 			json tijelo = json::parse(req.body);
 			string Status = tijelo.at("status");
-			baza.AzurirajStatusRezervacijeIStatusSobe(RezervacijaID, BrojSobe, Status);
+			int rezultat=baza.AzurirajStatusRezervacijeIStatusSobe(RezervacijaID, BrojSobe, Status);
+			if (rezultat == -3) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Ne postoji trazena rezervacija\"}", "application/json");
+				return;
+			}
+			if (rezultat == -2) {
+				res.status = 400;
+				res.set_content("{\"Greska\":\"Nevazeci status rezervacije\"}", "application/json");
+				return;
+			}
+			if (rezultat == -4) {
+				res.status = 409;
+				res.set_content("{\"Greska\":\"Trazena soba ne priprada ovoj rezervaciji\"}", "application/json");
+				return;
+			}
+			if (rezultat == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri azuriranju statusa rezervacije\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Uspijesno azurirani status rezrvacije i status sobe";
 			res.status = 200;
@@ -534,6 +604,26 @@ int main() {
 			string Pocetak = tijelo.at("pocetak");
 			string Kraj = tijelo.at("kraj");
 		    int novaRezervacijaID=baza.ZakaziRezervacijuPostojecemGostu(JMBG, BrojSobe, Pocetak, Kraj);
+			if (novaRezervacijaID == -2) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Trazena soba ne postoji\"}", "application/json");
+				return;
+			}
+			if (novaRezervacijaID == -3) {
+				res.status = 409;
+				res.set_content("{\"Greska\":\"Rezervacija za trazeni vremenski period vec postoji\"}", "application/json");
+				return;
+			}
+			if (novaRezervacijaID == -4) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Trazeni gost ne postoji\"}", "application/json");
+				return;
+			}
+			if (novaRezervacijaID == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri zakazivanju rezervacije postojecem gostu\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Uspijesno zakazana rezervacije";
 			Poruka["RezervacijaID"] = novaRezervacijaID;
@@ -568,8 +658,27 @@ int main() {
 			json tijelo = json::parse(req.body);
 			int RezervacijaID = tijelo.at("rezervacijaid");
 			string Datum = tijelo.at("datum");
-			string NacinPlacanja = tijelo.at("placanje");
-			baza.KreirajRacun(RezervacijaID, Datum, NacinPlacanja);
+			int rezultat=baza.KreirajRacun(RezervacijaID, Datum);
+			if (rezultat == -2) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Ne postoji trazena rezervacija\"}", "application/json");
+				return;
+			}
+			if (rezultat == -3) {
+				res.status = 409;
+				res.set_content("{\"Greska\":\"Trazena rezervacija je otkazana\"}", "application/json");
+				return;
+			}
+			if (rezultat == -4) {
+				res.status = 409;
+				res.set_content("{\"Greska\":\"Racun vec postoji\"}", "application/json");
+				return;
+			}
+			if (rezultat == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri kreiranju racuna\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Racun uspijesno kreiran";
 			res.status = 201;
@@ -642,7 +751,22 @@ int main() {
 			int RezervacijaID = std::stoi(req.path_params.at("rezervacijaid"));
 			json tijelo = json::parse(req.body);
 			string NacinPlacanja = tijelo.at("nacinplacanja");
-			baza.AzurirajNacinPlacanja(RezervacijaID, NacinPlacanja);
+			int rezultat=baza.AzurirajNacinPlacanja(RezervacijaID, NacinPlacanja);
+			if (rezultat == -2) {
+				res.status = 400;
+				res.set_content("{\"Greska\":\"Nevazeci nacin placanja\"}", "application/json");
+				return;
+			}
+			if (rezultat == -3) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Racun za trazenu rezervaciju ne postoji\"}", "application/json");
+				return;
+			}
+			if (rezultat == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri azuriranju nacina placanja\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Uspijesno azuriran nacin placanja";
 			res.status = 200;
@@ -660,7 +784,22 @@ int main() {
 			int RezervacijaID = std::stoi(req.path_params.at("rezervacijaid"));
 			json tijelo = json::parse(req.body);
 			string StatusRacuna = tijelo.at("statusracuna");
-			baza.AzurirajStatusRacuna(RezervacijaID, StatusRacuna);
+			int rezultat=baza.AzurirajStatusRacuna(RezervacijaID, StatusRacuna);
+			if (rezultat == -2) {
+				res.status = 400;
+				res.set_content("{\"Greska\":\"Nevazeci status racuna\"}", "application/json");
+				return;
+			}
+			if (rezultat == -3) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Racun za trazenu rezervaciju ne postoji\"}", "application/json");
+				return;
+			}
+			if (rezultat == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri azuriranju statusa racuna\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Uspijesno azuriran status racuna";
 			res.status = 200;
