@@ -705,14 +705,15 @@ int Baza::KreirajRacun(int RezervacijID, string Datum) {
 	cout << "RACUN USPJESNO KREIRAN,UKUPAN IZNOS RACUNA-" << UkupanIznos <<" KM"<< endl;
 	return 1;
 }
-void Baza::AzurirajStatusRacuna(int RezervacijaID,string NoviStatus) {
+int Baza::AzurirajStatusRacuna(int RezervacijaID,string NoviStatus) {
+	std::lock_guard<mutex>lock(mtx);
 	sqlite3_stmt* rawStmt;
 	string sql =
 		"UPDATE Racuni SET StatusRacuna=? WHERE RezervacijaID=?;";
 	int rc = sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr);
 	if (rc != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI AZURIRANJA RACUNA:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	StmtPtr stmt(rawStmt);
 	sqlite3_bind_text(stmt.get(), 1, NoviStatus.c_str(), -1, SQLITE_TRANSIENT);
@@ -721,9 +722,17 @@ void Baza::AzurirajStatusRacuna(int RezervacijaID,string NoviStatus) {
 	
 	if (rc != SQLITE_DONE) {
 		cout << "GRESKA PRI AZURIRANJU RACUNA:" << sqlite3_errmsg(db) << endl;
-		return;
+		int kod = sqlite3_extended_errcode(db);
+		if (kod == SQLITE_CONSTRAINT_CHECK) {
+			return -2;
+		}
+		return -1;
+	}
+	if (sqlite3_changes(db) == 0) {
+		return -3;
 	}
 	cout << "USPJESNO AZURIRAN STATUS RACUNA" << endl;
+	return 1;
 }
 string Baza::StatusRacuna(int RezervacijaID) {
 	sqlite3_stmt* rawStmt;
@@ -746,14 +755,15 @@ string Baza::StatusRacuna(int RezervacijaID) {
 	
 	return StatusRacuna;
 }
-void Baza::AzurirajNacinPlacanja(int RezervacijaID, string NoviNacin) {
+int Baza::AzurirajNacinPlacanja(int RezervacijaID, string NoviNacin) {
+	std::lock_guard<mutex>lock(mtx);
 	sqlite3_stmt* rawStmt;
 	string sql =
 		"UPDATE Racuni SET NacinPlacanja=? WHERE RezervacijaID=?;";
 	int rc = sqlite3_prepare_v2(db, sql.c_str(), -1, &rawStmt, nullptr);
 	if (rc != SQLITE_OK) {
 		cout << "GRESKA PRI PRIPREMI AZURIRANJA NACINA PLACANJA:" << sqlite3_errmsg(db) << endl;
-		return;
+		return -1;
 	}
 	StmtPtr stmt(rawStmt);
 	sqlite3_bind_text(stmt.get(), 1, NoviNacin.c_str(), -1, SQLITE_TRANSIENT);
@@ -762,9 +772,17 @@ void Baza::AzurirajNacinPlacanja(int RezervacijaID, string NoviNacin) {
 	
 	if (rc != SQLITE_DONE) {
 		cout << "GRESKA PRI AZURIRANJU NACINA PLACANJA:" << sqlite3_errmsg(db) << endl;
-		return;
+		int kod = sqlite3_extended_errcode(db);
+		if (kod == SQLITE_CONSTRAINT_CHECK) {
+			return -2;
+		}
+		return -1;
+	}
+	if (sqlite3_changes(db) == 0) {
+		return -3;
 	}
 	cout << "USPJESNO AZURIRAN NACIN PLACANJA" << endl;
+	return 1;
 }
 string Baza::NacinPlacanja(int RezervacijaID) {
 	sqlite3_stmt* rawStmt;

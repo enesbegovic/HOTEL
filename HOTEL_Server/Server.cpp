@@ -751,7 +751,22 @@ int main() {
 			int RezervacijaID = std::stoi(req.path_params.at("rezervacijaid"));
 			json tijelo = json::parse(req.body);
 			string NacinPlacanja = tijelo.at("nacinplacanja");
-			baza.AzurirajNacinPlacanja(RezervacijaID, NacinPlacanja);
+			int rezultat=baza.AzurirajNacinPlacanja(RezervacijaID, NacinPlacanja);
+			if (rezultat == -2) {
+				res.status = 400;
+				res.set_content("{\"Greska\":\"Nevazeci nacin placanja\"}", "application/json");
+				return;
+			}
+			if (rezultat == -3) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Racun za trazenu rezervaciju ne postoji\"}", "application/json");
+				return;
+			}
+			if (rezultat == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri azuriranju nacina placanja\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Uspijesno azuriran nacin placanja";
 			res.status = 200;
@@ -769,7 +784,22 @@ int main() {
 			int RezervacijaID = std::stoi(req.path_params.at("rezervacijaid"));
 			json tijelo = json::parse(req.body);
 			string StatusRacuna = tijelo.at("statusracuna");
-			baza.AzurirajStatusRacuna(RezervacijaID, StatusRacuna);
+			int rezultat=baza.AzurirajStatusRacuna(RezervacijaID, StatusRacuna);
+			if (rezultat == -2) {
+				res.status = 400;
+				res.set_content("{\"Greska\":\"Nevazeci status racuna\"}", "application/json");
+				return;
+			}
+			if (rezultat == -3) {
+				res.status = 404;
+				res.set_content("{\"Greska\":\"Racun za trazenu rezervaciju ne postoji\"}", "application/json");
+				return;
+			}
+			if (rezultat == -1) {
+				res.status = 500;
+				res.set_content("{\"Greska\":\"Greska pri azuriranju statusa racuna\"}", "application/json");
+				return;
+			}
 			json Poruka;
 			Poruka["Poruka"] = "Uspijesno azuriran status racuna";
 			res.status = 200;
